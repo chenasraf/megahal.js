@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.1.0](https://github.com/chenasraf/megahal.js/compare/v1.0.3...v1.1.0) (2026-12-23)
+
+
+### Features
+
+* **megahal:** c-style options, fix segmentation, seeding and scoring ([384a506](https://github.com/chenasraf/megahal.js/commit/384a506f2f8af7bce01cf6359b02d28622e2fc94))
+
+
+### Bug Fixes
+
+* **sooth:** stop read queries from inserting contexts ([c516e45](https://github.com/chenasraf/megahal.js/commit/c516e4539308b6a97001abec81cee42eac2c5427))
+
 ## [1.0.3](https://github.com/chenasraf/megahal.js/compare/v1.0.2...v1.0.3) (2024-08-02)
 
 
