@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/chenasraf/megahal.js/compare/v1.1.0...v1.2.0) (2026-12-23)
+
+
+### Features
+
+* **megahal:** c-style reply scoring option ([0d8ff43](https://github.com/chenasraf/megahal.js/commit/0d8ff4333db643bd2e5643bfcb39a29d8cb782df))
+
 ## [1.1.0](https://github.com/chenasraf/megahal.js/compare/v1.0.3...v1.1.0) (2026-12-23)
 
 
