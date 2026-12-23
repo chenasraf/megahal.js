@@ -65,6 +65,36 @@ const input = 'hello!'
 const message = bot.reply(input)
 ```
 
+### Options
+
+The constructor takes an options object, either alone or after the personality name. The options
+mirror the C version of MegaHAL:
+
+```typescript
+const bot = new MegaHAL({
+  personality: 'default',
+  order: 5,
+  timeout: 1000,
+  banned: ['THE', 'A', 'AN'],
+})
+```
+
+| Option        | Default       | Description                                                                                                                                                      |
+| ------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `personality` | `'default'`   | Personality to train on construction.                                                                                                                            |
+| `order`       | `2`           | How many preceding words the models condition on. Higher is more coherent but less varied, and needs more text. Stored in the brain; `load()` restores it.       |
+| `timeout`     | `0`           | Milliseconds `reply()` keeps generating candidates before picking the most surprising one. Blocks the event loop for that long. `0` generates `candidates` only. |
+| `candidates`  | `10`          | Minimum number of candidate replies per `reply()`.                                                                                                               |
+| `learning`    | `true`        | Whether `reply()` learns from its input.                                                                                                                         |
+| `swap`        | antonym pairs | `[from, to]` word substitutions applied before picking keywords (`.swp`). A word may map to several.                                                             |
+| `banned`      | built-in list | Words never used as keywords (`.ban`).                                                                                                                           |
+| `auxiliary`   | built-in list | Words used as keywords only alongside another keyword, never to start a reply (`.aux`).                                                                          |
+| `greeting`    | built-in list | Keywords used for empty input (`.grt`).                                                                                                                          |
+
+Word lists are case-insensitive. The built-in lists are available as `Keywords.SWAP`,
+`Keywords.BANNED`, `Keywords.AUXILIARY` and `Keywords.GREETING` in `megahal.js/keywords`, for
+extending rather than replacing them.
+
 ### Loading personalities
 
 MegaHAL comes with several personalities pre-loaded. You can list them using `MegaHAL.list()`.

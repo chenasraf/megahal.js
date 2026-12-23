@@ -1,27 +1,62 @@
-import { notNull } from './utils'
+export interface KeywordOptions {
+  /**
+   * Word substitutions applied to the input before picking keywords, as `[from, to]` pairs (the C
+   * version's `.swp` file). A word may appear as `from` more than once to map to several words.
+   */
+  swap?: [string, string][]
+  /** Words never used as keywords (the C version's `.ban` file). */
+  banned?: string[]
+  /**
+   * Words used as keywords only when the input has at least one other keyword, and never used to
+   * start a reply (the C version's `.aux` file).
+   */
+  auxiliary?: string[]
+  /** Keywords used when the input is empty (the C version's `.grt` file). */
+  greeting?: string[]
+}
 
 export class Keywords {
-  static extract(words: string[] | null | undefined): Set<string | null> {
-    if (!words?.length) {
-      return new Set(this.GREETING)
+  public readonly swap: Map<string, string[]>
+  public readonly banned: Set<string>
+  public readonly auxiliary: Set<string>
+  public readonly greeting: string[]
+
+  constructor(options: KeywordOptions = {}) {
+    const upper = (words: string[]) => words.map((w) => w.trim().toUpperCase())
+    this.banned = new Set(upper(options.banned ?? Keywords.BANNED))
+    this.auxiliary = new Set(upper(options.auxiliary ?? Keywords.AUXILIARY))
+    this.greeting = upper(options.greeting ?? Keywords.GREETING)
+    this.swap = new Map()
+    for (const [from, to] of options.swap ?? Keywords.SWAP) {
+      const key = from.trim().toUpperCase()
+      const targets = this.swap.get(key) ?? []
+      const target = to.trim().toUpperCase()
+      if (!targets.includes(target)) targets.push(target)
+      this.swap.set(key, targets)
+    }
+  }
+
+  /**
+   * Picks the keywords of a normalized (upper-cased) input. Only words for which `known` returns
+   * true are kept, since a keyword the model has never seen cannot seed a reply.
+   */
+  public extract(norms: string[] | null | undefined, known: (_word: string) => boolean): string[] {
+    if (!norms?.length) {
+      return this.greeting.filter(known)
     }
 
-    const list = words
-      .map((word) => {
-        if (/^[0-9]/.test(word)) {
-          return null
-        }
-        if (this.BANNED.includes(word.toUpperCase())) {
-          return null
-        }
-        if (this.SWAP[word.toUpperCase()]) {
-          return this.SWAP[word.toUpperCase()]
-        }
-        return word
-      })
-      .filter(notNull)
-
-    return new Set(list)
+    const swapped = norms.flatMap((norm) => this.swap.get(norm) ?? [norm])
+    const keys = new Set<string>()
+    for (const word of swapped) {
+      if (/^[0-9]/.test(word) || this.banned.has(word) || this.auxiliary.has(word)) continue
+      if (known(word)) keys.add(word)
+    }
+    if (keys.size) {
+      for (const word of swapped) {
+        if (this.auxiliary.has(word) && known(word)) keys.add(word)
+      }
+    }
+    return [...keys]
   }
 
   static GREETING = ["G'DAY", 'GREETINGS', 'HELLO', 'HULLO', 'HI', 'HOWDY', 'WELCOME']
@@ -68,8 +103,8 @@ export class Keywords {
     ['SORRY', 'APOLOGY'],
   ]
 
-  static get SWAP(): Record<string, string> {
-    return Object.fromEntries(this.ANTONYMS.concat(this.ANTONYMS.map(([k, v]) => [v, k])))
+  static get SWAP(): [string, string][] {
+    return this.ANTONYMS.concat(this.ANTONYMS.map(([k, v]) => [v, k])) as [string, string][]
   }
 
   static AUXILIARY = [
@@ -79,7 +114,7 @@ export class Keywords {
     'HERS',
     'HIM',
     'HIS',
-    'I ',
+    'I',
     "I'D",
     "I'LL",
     "I'M",
