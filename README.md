@@ -79,17 +79,18 @@ const bot = new MegaHAL({
 })
 ```
 
-| Option        | Default       | Description                                                                                                                                                      |
-| ------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `personality` | `'default'`   | Personality to train on construction.                                                                                                                            |
-| `order`       | `2`           | How many preceding words the models condition on. Higher is more coherent but less varied, and needs more text. Stored in the brain; `load()` restores it.       |
-| `timeout`     | `0`           | Milliseconds `reply()` keeps generating candidates before picking the most surprising one. Blocks the event loop for that long. `0` generates `candidates` only. |
-| `candidates`  | `10`          | Minimum number of candidate replies per `reply()`.                                                                                                               |
-| `learning`    | `true`        | Whether `reply()` learns from its input.                                                                                                                         |
-| `swap`        | antonym pairs | `[from, to]` word substitutions applied before picking keywords (`.swp`). A word may map to several.                                                             |
-| `banned`      | built-in list | Words never used as keywords (`.ban`).                                                                                                                           |
-| `auxiliary`   | built-in list | Words used as keywords only alongside another keyword, never to start a reply (`.aux`).                                                                          |
-| `greeting`    | built-in list | Keywords used for empty input (`.grt`).                                                                                                                          |
+| Option        | Default       | Description                                                                                                                                                           |
+| ------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `personality` | `'default'`   | Personality to train on construction.                                                                                                                                 |
+| `order`       | `2`           | How many preceding words the models condition on. Higher is more coherent but less varied, and needs more text. Stored in the brain; `load()` restores it.            |
+| `timeout`     | `0`           | Milliseconds `reply()` keeps generating candidates before picking the most surprising one. Blocks the event loop for that long. `0` generates `candidates` only.      |
+| `candidates`  | `10`          | Minimum number of candidate replies per `reply()`.                                                                                                                    |
+| `learning`    | `true`        | Whether `reply()` learns from its input.                                                                                                                              |
+| `scoring`     | `'ruby'`      | How candidates are ranked. `'ruby'` damps scores by reply length, favouring short replies; `'c'` damps by keyword count like the C version, letting long replies win. |
+| `swap`        | antonym pairs | `[from, to]` word substitutions applied before picking keywords (`.swp`). A word may map to several.                                                                  |
+| `banned`      | built-in list | Words never used as keywords (`.ban`).                                                                                                                                |
+| `auxiliary`   | built-in list | Words used as keywords only alongside another keyword, never to start a reply (`.aux`).                                                                               |
+| `greeting`    | built-in list | Keywords used for empty input (`.grt`).                                                                                                                               |
 
 Word lists are case-insensitive. The built-in lists are available as `Keywords.SWAP`,
 `Keywords.BANNED`, `Keywords.AUXILIARY` and `Keywords.GREETING` in `megahal.js/keywords`, for

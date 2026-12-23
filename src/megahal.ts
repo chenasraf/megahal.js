@@ -31,12 +31,23 @@ export interface MegaHALOptions extends KeywordOptions {
   candidates?: number
   /** Whether `reply()` learns from its input. Default true. */
   learning?: boolean
+  /**
+   * How candidate replies are ranked. Both sum how surprising the reply's keywords are; they differ
+   * in what dampens the score of large replies:
+   * - `'ruby'` divides by reply length (kranzky/megahal), which favours short replies.
+   * - `'c'` divides by the number of keyword occurrences (the C version), which lets long replies
+   *   that keep returning to the topic win.
+   *
+   * Default `'ruby'`.
+   */
+  scoring?: 'ruby' | 'c'
 }
 
 export class MegaHAL {
   public learning: boolean
   public timeout: number
   public candidates: number
+  public scoring: 'ruby' | 'c'
   public keywords: Keywords
   public seed: SoothPredictor
   public fore: SoothPredictor
@@ -66,6 +77,7 @@ export class MegaHAL {
     this.learning = options.learning ?? true
     this.timeout = options.timeout ?? 0
     this.candidates = options.candidates ?? 10
+    this.scoring = options.scoring ?? 'ruby'
     this.keywords = new Keywords(options)
     this.seed = new SoothPredictor(ERROR)
     this.fore = new SoothPredictor(ERROR)
@@ -395,25 +407,34 @@ export class MegaHAL {
    * averaging each keyword's probability over every context length that was observed.
    */
   private _calculateScore(utterance: number[], kwSet: Set<number>): number {
-    let score =
-      this._surprise(this.fore, utterance, kwSet) +
-      this._surprise(this.back, [...utterance].reverse(), kwSet)
+    const fore = this._surprise(this.fore, utterance, kwSet)
+    const back = this._surprise(this.back, [...utterance].reverse(), kwSet)
+    let score = fore.surprise + back.surprise
 
-    if (utterance.length >= 8) {
-      score /= Math.sqrt(utterance.length - 1)
+    // Ruby scoring damps by reply length, which favours short replies. C scoring damps by the
+    // number of keyword occurrences instead, so longer replies that stay on topic can win.
+    const size = this.scoring === 'c' ? fore.keywords + back.keywords : utterance.length
+    if (size >= 8) {
+      score /= Math.sqrt(size - 1)
     }
-    if (utterance.length >= 16) {
-      score /= utterance.length
+    if (size >= 16) {
+      score /= size
     }
 
     return score
   }
 
-  private _surprise(model: SoothPredictor, symbols: number[], kwSet: Set<number>): number {
+  private _surprise(
+    model: SoothPredictor,
+    symbols: number[],
+    kwSet: Set<number>,
+  ): { surprise: number; keywords: number } {
     let surprise = 0
+    let keywords = 0
     const history = this._fences(this.order)
     for (const symbol of symbols) {
       if (kwSet.has(symbol)) {
+        keywords += 1
         let probability = 0
         let contexts = 0
         for (let k = 2; k <= this.order; k++) {
@@ -429,7 +450,7 @@ export class MegaHAL {
       history.push(symbol)
       history.shift()
     }
-    return surprise
+    return { surprise, keywords }
   }
 
   /**

@@ -8,6 +8,7 @@ interface Internals {
   _seedGlue(_keyword: number): [number, number] | null
   _segment(_line: string): [string[], string[]]
   _generate(_keywords: number[]): number[] | null
+  _calculateScore(_utterance: number[], _keywords: Set<number>): number
 }
 const internals = (m: MegaHAL) => m as unknown as Internals
 
@@ -161,6 +162,25 @@ describe('megahal', () => {
       await megahal.load(tmpFile)
       expect(megahal.order).toBe(4)
       expect(megahal.reply('')).toBe('one two three four five')
+    })
+  })
+
+  describe('scoring', () => {
+    const line = 'one two three four five six seven eight nine ten'
+    const score = (scoring: 'ruby' | 'c') => {
+      const m = new MegaHAL({ scoring })
+      m.clear()
+      m.train([line, 'one two three four five six seven eight nine eleven'])
+      const utterance = line
+        .toUpperCase()
+        .split(' ')
+        .map((w) => m.dictionary[w])
+      return internals(m)._calculateScore(utterance, new Set([m.dictionary['TEN']]))
+    }
+
+    it('damps by reply length with ruby scoring and by keyword count with c scoring', () => {
+      expect(score('ruby')).toBeGreaterThan(0)
+      expect(score('c')).toBeCloseTo(score('ruby') * Math.sqrt(9))
     })
   })
 
