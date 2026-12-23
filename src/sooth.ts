@@ -34,34 +34,31 @@ export class SoothPredictor {
    */
   public save(filename: string): boolean {
     try {
-      const file = fs.openSync(filename, 'w')
+      let size = 12
+      for (let i = 0; i < this.contextsSize; i++) {
+        size += 12 + this.contexts[i].statisticsSize * 8
+      }
 
-      // Write the header
-      fs.writeSync(file, 'MH11')
-      const buffer = Buffer.alloc(8)
-      buffer.writeInt32LE(this.errorEvent, 0)
-      buffer.writeInt32LE(this.contextsSize, 4)
-      fs.writeSync(file, buffer)
+      const buffer = Buffer.alloc(size)
+      buffer.write('MH11', 0, 'utf8')
+      buffer.writeInt32LE(this.errorEvent, 4)
+      buffer.writeInt32LE(this.contextsSize, 8)
 
-      // Write each context
+      let offset = 12
       for (let i = 0; i < this.contextsSize; i++) {
         const context = this.contexts[i]
-        const contextBuffer = Buffer.alloc(12)
-        contextBuffer.writeInt32LE(context.id, 0)
-        contextBuffer.writeInt32LE(context.count, 4)
-        contextBuffer.writeInt32LE(context.statisticsSize, 8)
-        fs.writeSync(file, contextBuffer)
-
-        // Write each statistic
+        buffer.writeInt32LE(context.id, offset)
+        buffer.writeInt32LE(context.count, offset + 4)
+        buffer.writeInt32LE(context.statisticsSize, offset + 8)
+        offset += 12
         for (let j = 0; j < context.statisticsSize; j++) {
-          const statisticBuffer = Buffer.alloc(8)
-          statisticBuffer.writeInt32LE(context.statistics[j].event, 0)
-          statisticBuffer.writeInt32LE(context.statistics[j].count, 4)
-          fs.writeSync(file, statisticBuffer)
+          buffer.writeInt32LE(context.statistics[j].event, offset)
+          buffer.writeInt32LE(context.statistics[j].count, offset + 4)
+          offset += 8
         }
       }
 
-      fs.closeSync(file)
+      fs.writeFileSync(filename, buffer)
       return true
     } catch (error) {
       console.error('Error saving SoothPredictor:', error)
@@ -119,101 +116,70 @@ export class SoothPredictor {
   }
 
   /**
-   * Finds or creates a context for the given ID.
+   * Finds the context for the given ID, inserting an empty one when `create` is set.
+   * Read-only queries never insert, so asking about unseen contexts does not grow the model.
    */
-  private findContext(id: number): SoothContext {
-    let context: SoothContext | undefined
+  // eslint-disable-next-line no-unused-vars
+  private findContext(id: number, create: true): SoothContext
+  // eslint-disable-next-line no-unused-vars
+  private findContext(id: number, create?: false): SoothContext | undefined
+  private findContext(id: number, create = false): SoothContext | undefined {
     let low = 0
-    let mid = 0
     let high = this.contextsSize - 1
-
-    // Binary search for the context
-    if (this.contextsSize > 0) {
-      while (low <= high) {
-        mid = Math.floor(low + (high - low) / 2)
-        context = this.contexts[mid]
-        if (context.id < id) {
-          low = mid + 1
-        } else if (context.id > id) {
-          if (mid === 0) {
-            break
-          }
-          high = mid - 1
-        } else {
-          return context
-        }
+    while (low <= high) {
+      const mid = (low + high) >>> 1
+      const context = this.contexts[mid]
+      if (context.id < id) {
+        low = mid + 1
+      } else if (context.id > id) {
+        high = mid - 1
+      } else {
+        return context
       }
-      mid = low
     }
+    if (!create) return undefined
 
-    // Create a new context if not found
+    const context: SoothContext = { id, count: 0, statisticsSize: 0, statistics: [] }
+    this.contexts.splice(low, 0, context)
     this.contextsSize += 1
-    this.contexts.push({ id: -1, count: 0, statisticsSize: 0, statistics: [] })
-
-    if (mid + 1 < this.contextsSize) {
-      this.contexts.splice(mid + 1, 0, ...this.contexts.splice(mid, this.contextsSize - mid - 1))
-    }
-
-    context = {
-      id,
-      count: 0,
-      statisticsSize: 0,
-      statistics: [],
-    }
-
-    this.contexts[mid] = context
-
     return context
   }
 
   /**
-   * Finds or creates a statistic for the given event within the context.
+   * Finds the statistic for the given event, inserting an empty one when `create` is set.
    */
-  private findStatistic(context: SoothContext, event: number): SoothStatistic {
+  // eslint-disable-next-line no-unused-vars
+  private findStatistic(context: SoothContext, event: number, create: true): SoothStatistic
+  /* eslint-disable no-unused-vars */
+  private findStatistic(
+    context: SoothContext,
+    event: number,
+    create?: false,
+  ): SoothStatistic | undefined
+  /* eslint-enable no-unused-vars */
+  private findStatistic(
+    context: SoothContext,
+    event: number,
+    create = false,
+  ): SoothStatistic | undefined {
     let low = 0
     let high = context.statisticsSize - 1
-    let mid = 0
-    let statistic: SoothStatistic | null = null
-
-    // Binary search for the statistic
-    if (context.statisticsSize > 0) {
-      while (low <= high) {
-        mid = low + Math.floor((high - low) / 2)
-        statistic = context.statistics[mid]
-        if (statistic.event < event) {
-          low = mid + 1
-        } else if (statistic.event > event) {
-          if (mid === 0) {
-            break
-          }
-          high = mid - 1
-        } else {
-          return statistic
-        }
+    while (low <= high) {
+      const mid = (low + high) >>> 1
+      const statistic = context.statistics[mid]
+      if (statistic.event < event) {
+        low = mid + 1
+      } else if (statistic.event > event) {
+        high = mid - 1
+      } else {
+        return statistic
       }
-
-      mid = low
     }
+    if (!create) return undefined
 
-    // Create a new statistic if not found
+    const statistic: SoothStatistic = { event, count: 0 }
+    context.statistics.splice(low, 0, statistic)
     context.statisticsSize += 1
-    const newMemory = new Array<SoothStatistic>(context.statisticsSize)
-
-    for (let i = 0; i < context.statisticsSize - 1; i++) {
-      newMemory[i] = context.statistics[i]
-    }
-
-    context.statistics = newMemory
-
-    if (mid + 1 < context.statisticsSize) {
-      for (let i = context.statisticsSize - 1; i > mid; i--) {
-        context.statistics[i] = context.statistics[i - 1]
-      }
-    }
-
-    statistic = { event, count: 0 }
-    context.statistics[mid] = statistic
-
     return statistic
   }
 
@@ -221,23 +187,21 @@ export class SoothPredictor {
    * Returns the size of the statistics for the given context ID.
    */
   public size(id: number): number {
-    const context = this.findContext(id)
-    return context.statisticsSize
+    return this.findContext(id)?.statisticsSize ?? 0
   }
 
   /**
    * Returns the count of observations for the given context ID.
    */
   public count(id: number): number {
-    const context = this.findContext(id)
-    return context.count
+    return this.findContext(id)?.count ?? 0
   }
 
   /**
    * Observes an event for the given context ID.
    */
   public observe(id: number, event: number): number {
-    const context = this.findContext(id)
+    const context = this.findContext(id, true)
 
     // Handle overflow by halving the counts
     if (context.count === Number.MAX_SAFE_INTEGER) {
@@ -249,7 +213,7 @@ export class SoothPredictor {
       }
     }
 
-    const statistic = this.findStatistic(context, event)
+    const statistic = this.findStatistic(context, event, true)
 
     statistic.count += 1
     context.count += 1
@@ -262,7 +226,7 @@ export class SoothPredictor {
    */
   public select(id: number, limit: number): number {
     const context = this.findContext(id)
-    if (limit === 0 || limit > context.count) {
+    if (!context || limit === 0 || limit > context.count) {
       return this.errorEvent
     }
 
@@ -283,7 +247,7 @@ export class SoothPredictor {
    */
   public distribution(id: number): Record<number, number> | null {
     const context = this.findContext(id)
-    if (!context.statisticsSize) return null
+    if (!context?.statisticsSize) return null
 
     const total = context.count
     return context.statistics.reduce(
@@ -300,7 +264,7 @@ export class SoothPredictor {
    */
   public uncertainty(id: number): number | null {
     const context = this.findContext(id)
-    if (!context.statisticsSize) return null
+    if (!context?.statisticsSize) return null
 
     let uncertainty = 0
     for (let i = 0; i < context.statisticsSize; i++) {
@@ -318,12 +282,12 @@ export class SoothPredictor {
    */
   public surprise(id: number, event: number): number | null {
     const context = this.findContext(id)
-    if (context.count === 0) {
+    if (!context?.count) {
       return null
     }
 
     const statistic = this.findStatistic(context, event)
-    if (statistic.count === 0) {
+    if (!statistic?.count) {
       return null
     }
 
@@ -338,12 +302,12 @@ export class SoothPredictor {
    */
   public frequency(id: number, event: number): number {
     const context = this.findContext(id)
-    if (context.count == 0) {
+    if (!context?.count) {
       return 0
     }
 
     const statistic = this.findStatistic(context, event)
-    if (statistic.count == 0) {
+    if (!statistic?.count) {
       return 0
     }
 
